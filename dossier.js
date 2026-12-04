@@ -1,10 +1,10 @@
 /* Dossier layout for artist pages, added on top of the built site. For the
    slugs in window.RD_DOSSIER (set by whatever loads this file: enhance.js, or
    the artist page itself), the tabbed deck is rebuilt as a single "archive
-   file": subject record, key figures, timeline, associates and sound, all
-   visible at once. Content is read from the deck the site renders, so nothing
-   is typed twice; the deck stays in the page, hidden, and still drives the
-   player. */
+   file": profile, key figures, timeline, connections, sound and the full
+   discography, all visible at once. Content is read from the deck the site
+   renders, so nothing is typed twice; the deck stays in the page, hidden, and
+   still drives the player. */
 (() => {
   const root = document.getElementById('__nuxt');
   if (!root) return;
@@ -30,13 +30,15 @@
     if (n) [...n.childNodes].forEach(c => out.appendChild(c.cloneNode(true)));
     return out;
   }
+  // Deck labels are stored in capitals ("KEY RECORDS"); titles read as words.
+  const asTitle = s => (s && s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCase() : s);
   function card(cls, kicker, title, code, i) {
     const c = el('section', `rdx-card ${cls}`);
     c.style.setProperty('--i', i);
     const head = el('header', 'rdx-card-head');
     const h = el('h2');
     if (kicker) h.appendChild(el('span', 'rdx-exhibit', kicker));
-    h.appendChild(document.createTextNode(title));
+    h.appendChild(document.createTextNode(asTitle(title)));
     head.append(h, el('span', 'rdx-code', code));
     c.appendChild(head);
     return c;
@@ -65,14 +67,32 @@
       facts: pairs($$('#deck-main .form > *', deck)),
       summary: $$('#deck-main .text-box', deck).map(b => $('p', b)).find(Boolean),
       stats: $$('#deck-main .stat', deck).map(s => [txt($('strong', s)), txt($('span', s))]),
-      storyCode: txt($('#deck-story .content-head b', deck)),
       citeNote: txt($('#deck-story .cite-note', deck)),
       timeline: $$('#deck-story .tl-item', deck).map(t => [txt($('b', t)), $('p', t)]),
       likes: $$('#deck-story .likes > div', deck).map(d => [txt($('h2', d)), $$('span', d).map(txt)]),
-      soundCode: txt($('#deck-sound .content-head b', deck)),
       palette: $$('#deck-sound .palette span', deck).map(txt),
       records: $$('#deck-sound .mood', deck).map(m => [txt($('.yr', m)), txt($('b', m)), $('p', m)]),
       relations: $$('#deck-links .relation', deck).map(r => [txt($('.av', r)), $('h2', r), $('p', r)]),
+      // The deck's own section labels and subheadings, e.g. "Profile / Facts".
+      heads: Object.fromEntries(['main', 'story', 'sound', 'links'].map(k => {
+        const h = $(`#deck-${k} .content-head`, deck);
+        return [k, [txt(h && $('span', h)), txt(h && $('b', h))]];
+      })),
+      factsTitle: txt($('#deck-main .form-box h2', deck)),
+      summaryTitle: txt($$('#deck-main .text-box h2', deck).pop()),
+      timelineTitle: txt($('#deck-story .timeline h2', deck)),
+      paletteTitle: txt($('#deck-sound .palette h2', deck)),
+      // Full discography (the "Music" list the group link opens).
+      disc: {
+        kicker: txt($('#music-list .disc-head .gold')),
+        title: txt($('#music-list .disc-head strong')),
+        count: music,
+        note: txt($('#music-list .disc-note')),
+        groups: $$('#music-list .disc-grid > section').map(s => [
+          txt($('h2', s)),
+          $$('li', s).map(li => [txt($('b', li)), txt($('strong', li)), txt($('p', li))]),
+        ]),
+      },
       evidence: (sources.match(/Evidence:\s*([^·]+?)(?=\s*Last checked|$)/) || [])[1],
       checked: (sources.match(/Last checked\s+(\d{1,2} \w+ \d{4})/) || [])[1],
       titles: music,
@@ -109,7 +129,7 @@
     let i = 0;
 
     // Subject record: photo, role, summary, facts, roles and the player.
-    const subject = card('rdx-subject', '', 'Subject record', d.slug.toUpperCase(), i++);
+    const subject = card('rdx-subject', '', d.heads.main[0] || 'Profile', d.slug.toUpperCase(), i++);
     if (d.photo) {
       const fig = el('figure', 'rdx-frame');
       const img = el('img');
@@ -125,20 +145,21 @@
     if (d.role) copy.appendChild(el('p', 'rdx-role', d.role));
     subject.appendChild(copy);
     if (d.facts.length) {
+      subject.appendChild(el('h3', 'rdx-sub', d.factsTitle || d.heads.main[1] || 'Facts'));
       const dl = el('dl', 'rdx-facts');
       d.facts.forEach(([k, v]) => { const w = el('div'); w.append(el('dt', '', k), el('dd', '', v)); dl.appendChild(w); });
       subject.appendChild(dl);
     }
     if (d.summary) {
+      subject.appendChild(el('h3', 'rdx-sub', d.summaryTitle || 'Summary'));
       const note = el('blockquote', 'rdx-note');
       note.appendChild(copyOf(d.summary));
-      note.appendChild(el('footer', '', 'Archive summary'));
       subject.appendChild(note);
     }
     d.likes.forEach(([label, items], n) => {
       if (!items.length) return;
       const g = el('div', 'rdx-tag-group');
-      g.appendChild(el('p', 'rdx-mini', label));
+      g.appendChild(el('h3', 'rdx-sub', label));
       const ul = el('ul', `rdx-tags${n ? ' rdx-tags--alt' : ''}`);
       items.forEach(t => ul.appendChild(el('li', '', t)));
       g.appendChild(ul);
@@ -162,7 +183,7 @@
 
     // Field log: the timeline, with its citations.
     if (d.timeline.length) {
-      const c = card('rdx-log', '', 'Field log', d.storyCode || 'Chronological', i++);
+      const c = card('rdx-log', d.heads.story[0] || 'Story', d.timelineTitle || 'Timeline', d.heads.story[1] || 'Chronological', i++);
       if (d.citeNote) c.appendChild(el('p', 'rdx-hint', d.citeNote));
       const ol = el('ol', 'rdx-timeline');
       d.timeline.forEach(([when, p]) => {
@@ -176,7 +197,7 @@
 
     // Known associates.
     if (d.relations.length) {
-      const c = card('rdx-assoc', '', 'Known associates', `${d.relations.length} on file`, i++);
+      const c = card('rdx-assoc', d.heads.links[0] || 'Relations', d.heads.links[1] || 'Connections', `${d.relations.length} on file`, i++);
       const ul = el('ul', 'rdx-assoc-list');
       d.relations.forEach(([av, h2, p]) => {
         const li = el('li');
@@ -191,8 +212,9 @@
 
     // Exhibit B: sound and key records.
     if (d.palette.length || d.records.length) {
-      const c = card('rdx-sound', 'Exhibit B', 'Sound', d.soundCode || 'Key records', i++);
+      const c = card('rdx-sound', d.heads.sound[0] || 'Sound', d.heads.sound[1] || 'Key records', `${d.records.length} on file`, i++);
       if (d.palette.length) {
+        c.appendChild(el('h3', 'rdx-sub', d.paletteTitle || 'Sound'));
         const ul = el('ul', 'rdx-tags');
         d.palette.forEach(t => ul.appendChild(el('li', '', t)));
         c.appendChild(ul);
@@ -210,6 +232,30 @@
       board.appendChild(c);
     }
 
+    // Exhibit B: the full discography.
+    if (d.disc.groups.length) {
+      const c = card('rdx-disc', 'Exhibit B', d.disc.title || 'Songs, albums and years', d.disc.count, i++);
+      const grid = el('div', 'rdx-disc-grid');
+      d.disc.groups.forEach(([title, items]) => {
+        const sec = el('section');
+        sec.appendChild(el('h3', 'rdx-sub', title));
+        const ol = el('ol', 'rdx-disc-list');
+        items.forEach(([yr, name, note]) => {
+          const li = el('li');
+          const body = el('div');
+          body.appendChild(el('strong', '', name));
+          if (note) body.appendChild(el('p', '', note));
+          li.append(el('span', 'rdx-yr', yr), body);
+          ol.appendChild(li);
+        });
+        sec.appendChild(ol);
+        grid.appendChild(sec);
+      });
+      c.appendChild(grid);
+      if (d.disc.note) c.appendChild(el('p', 'rdx-hint rdx-disc-note', d.disc.note));
+      board.appendChild(c);
+    }
+
     box.appendChild(board);
     return box;
   }
@@ -222,7 +268,7 @@
   function buildPlayer() {
     const p = el('div', 'rdx-player');
     p.innerHTML =
-      '<p class="rdx-mini">Listening room</p>' +
+      '<h3 class="rdx-sub">Listening room</h3>' +
       '<div class="rdx-player-row"><button type="button" class="rdx-play" aria-pressed="false">' +
       '<span class="rdx-play-icon" aria-hidden="true"></span><span class="rdx-play-label">Play</span></button>' +
       '<div class="rdx-track"><strong></strong><span></span></div></div>' +
